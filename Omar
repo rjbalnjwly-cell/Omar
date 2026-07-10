@@ -1,0 +1,187 @@
+import streamlit as st
+import time
+
+# 1. تهيئة قاعدة البيانات الافتراضية للطلاب في جلسة العمل
+if 'students_db' not in st.session_state:
+    st.session_state.students_db = {
+        "101": {"name": "أحمد محمد", "password": "2468", "status": "not_started", "score": 0, "answers": {}, "approved": False},
+        "102": {"name": "سارة أحمد", "password": "2468", "status": "not_started", "score": 0, "answers": {}, "approved": False}
+    }
+
+# 2. بنك الأسئلة الدينية (سؤال بسؤال)
+QUESTIONS = [
+    {"id": 1, "q": "ما هو أول مسجد بُني في الإسلام؟", "options": ["المسجد الحرام", "مسجد قباء", "المسجد النبوي"], "correct": "مسجد قباء"},
+    {"id": 2, "q": "كم عدد سور القرآن الكريم؟", "options": ["114", "110", "120"], "correct": "114"},
+    {"id": 3, "q": "من هو خاتم الأنبياء والمرسلين؟", "options": ["سيدنا إبراهيم", "سيدنا عيسى", "سيدنا محمد ﷺ"], "correct": "سيدنا محمد ﷺ"}
+]
+
+# إعدادات الصفحة والعنوان الرئيسي
+st.set_page_config(page_title="نظام الاختبارات الذكي", layout="centered")
+st.title("🕋 نظام الاختبارات الدينية")
+
+# القائمة الجانبية للتنقل بين الأقسام
+menu = st.sidebar.radio("انتقل إلى القسم:", ["دخول الطالب", "لوحة الإدارة (2013)", "قسم المراجعة (2013)", "قسم النتيجة للطلاب"])
+
+# ==========================================
+# ٢. لوحة الإدارة (صلاحيات كاملة + مسح كل شيء)
+# ==========================================
+if menu == "لوحة الإدارة (2013)":
+    st.header("⚙️ لوحة التحكم والإدارة")
+    admin_pass = st.text_input("أدخل الرقم السري للإدارة:", type="password")
+    
+    if admin_pass == "2013":
+        st.success("تم تسجيل الدخول بصلاحيات مدير النظام")
+        
+        # قسم اللجنة الخاصة (إضافة بيانات الطلاب)
+        st.subheader("👥 اللجنة الخاصة: إضافة الطلاب")
+        with st.form("add_student_form"):
+            new_code = st.text_input("كود الطالب الجديد:")
+            new_name = st.text_input("اسم الطالب:")
+            new_pass = st.text_input("الرقم السري للطالب:", value="2468")
+            submit_student = st.form_submit_button("إضافة الطالب لقاعدة البيانات")
+            
+            if submit_student and new_code and new_name:
+                st.session_state.students_db[new_code] = {
+                    "name": new_name, "password": new_pass, "status": "not_started", "score": 0, "answers": {}, "approved": False
+                }
+                st.success(f"تم إضافة الطالب {new_name} بنجاح!")
+
+        # عرض الطلاب الحاليين المسجلين في النظام
+        st.write("### 📋 قائمة الطلاب الحالية:")
+        st.json(st.session_state.students_db)
+        
+        # زر مسح كافة البيانات لإعادة التعيين الكامل
+        st.markdown("---")
+        if st.button("⚠️ مسح كافة البيانات وإعادة تعيين النظام"):
+            st.session_state.students_db = {}
+            st.warning("تم مسح جميع الطلاب والنتائج من النظام.")
+            st.rerun()
+    elif admin_pass:
+        st.error("الرقم السري غير صحيح!")
+
+# ==========================================
+# ٣. قسم المراجعة والاعتماد (إلغاء أو اعتماد)
+# ==========================================
+elif menu == "قسم المراجعة (2013)":
+    st.header("🔍 قسم المراجعة واعتماد النتائج")
+    review_pass = st.text_input("أدخل الرقم السري للمراجعة:", type="password")
+    
+    if review_pass == "2013":
+        st.success("تم الدخول لقسم المراجعة")
+        
+        for code, data in st.session_state.students_db.items():
+            st.write(f"### الطالب: {data['name']} (كود: {code})")
+            st.write(f"حالة الاختبار: {data['status']}")
+            
+            if data['status'] == "completed":
+                st.write(f"**الدرجة قبل الاعتماد:** {data['score']} من {len(QUESTIONS)}")
+                
+                # عرض تفصيلي للإجابات الصحيحة والخاطئة
+                st.write("**تفاصيل الإجابات:**")
+                for q in QUESTIONS:
+                    student_ans = data['answers'].get(str(q['id']), "لم يجب")
+                    if student_ans == q['correct']:
+                        st.markdown(f"✅ {q['q']} | إجابة الطالب: **{student_ans}**")
+                    else:
+                        st.markdown(f"❌ {q['q']} | إجابة الطالب: **{student_ans}** | الصحيحة: **{q['correct']}**")
+                
+                # أزرار الاعتماد والإلغاء
+                col1, col2 = st.columns(2)
+                with col1:
+                    if st.button(f"✅ اعتماد النتيجة لـ {data['name']}", key=f"app_{code}"):
+                        st.session_state.students_db[code]['approved'] = True
+                        st.success("تم اعتماد النتيجة بنجاح!")
+                with col2:
+                    if st.button(f"❌ إلغاء اختبار {data['name']}", key=f"cnl_{code}"):
+                        st.session_state.students_db[code]['status'] = "not_started"
+                        st.session_state.students_db[code]['score'] = 0
+                        st.session_state.students_db[code]['answers'] = {}
+                        st.session_state.students_db[code]['approved'] = False
+                        st.warning("تم إلغاء الاختبار والسماح للطالب بالإعادة.")
+                        st.rerun()
+            st.markdown("---")
+    elif review_pass:
+        st.error("الرقم السري غير صحيح!")
+
+# ==========================================
+# ٤. دخول الطالب وبدء الاختبار (دقيقة - سؤال بسؤال)
+# ==========================================
+elif menu == "دخول الطالب":
+    st.header("📝 دخول الطالب للاختبار")
+    student_code = st.text_input("أدخل كود الطالب الخاص بك:")
+    
+    if student_code:
+        if student_code in st.session_state.students_db:
+            student_info = st.session_state.students_db[student_code]
+            
+            # إظهار البيانات تلقائياً بمجرد كتابة الكود الصحيح
+            st.info(f"📋 مرحبًا بك يا: {student_info['name']}")
+            student_password = st.text_input("أدخل الرقم السري الخاص بك (2468):", type="password")
+            
+            if student_password == student_info['password']:
+                # شرط الدخول لمرة واحدة فقط لمنع تكرار الاختبار
+                if student_info['status'] == "completed":
+                    st.error("🚨 عذرًا! لقد قمت بتأدية هذا الاختبار مسبقًا. لا يمكن الدخول مجددًا.")
+                else:
+                    if st.button("🚀 ابدأ الاختبار الآن") and student_info['status'] == "not_started":
+                        st.session_state.students_db[student_code]['status'] = "running"
+                        st.session_state.current_q_index = 0
+                        st.session_state.student_answers = {}
+                        st.session_state.start_time = time.time()
+                        st.rerun()
+                    
+                    # إدارة تشغيل الاختبار والعداد التنازلي ونظام سؤال بسؤال
+                    if student_info['status'] == "running":
+                        elapsed_time = time.time() - st.session_state.get('start_time', time.time())
+                        remaining_time = 60 - int(elapsed_time)
+                        
+                        if remaining_time <= 0:
+                            st.error("⏱️ انتهى الوقت المخصص للاختبار (1 دقيقة)!")
+                            # حفظ النتيجة المسجلة حتى الآن عند انتهاء الوقت تلقائياً
+                            score = sum(1 for q in QUESTIONS if st.session_state.student_answers.get(str(q['id'])) == q['correct'])
+                            st.session_state.students_db[student_code]['score'] = score
+                            st.session_state.students_db[student_code]['answers'] = st.session_state.student_answers
+                            st.session_state.students_db[student_code]['status'] = "completed"
+                            st.rerun()
+                        else:
+                            st.metric("⏳ الوقت المتبقي", f"{remaining_time} ثانية")
+                            
+                            # عرض سؤال بسؤال
+                            idx = st.session_state.get('current_q_index', 0)
+                            if idx < len(QUESTIONS):
+                                current_q = QUESTIONS[idx]
+                                st.write(f"### **السؤال {idx + 1}:** {current_q['q']}")
+                                ans = st.radio("اختر الإجابة:", current_q['options'], key=f"q_{current_q['id']}")
+                                
+                                if st.button("التالي ➡️"):
+                                    st.session_state.student_answers[str(current_q['id'])] = ans
+                                    st.session_state.current_q_index += 1
+                                    st.rerun()
+                            else:
+                                # إنهاء الاختبار وحفظ البيانات بانتهاء الأسئلة قبل انتهاء الوقت
+                                score = sum(1 for q in QUESTIONS if st.session_state.student_answers.get(str(q['id'])) == q['correct'])
+                                st.session_state.students_db[student_code]['score'] = score
+                                st.session_state.students_db[student_code]['answers'] = st.session_state.student_answers
+                                st.session_state.students_db[student_code]['status'] = "completed"
+                                st.success("🎉 تم إنهاء الاختبار بنجاح!")
+                                st.rerun()
+            elif student_password:
+                st.error("الرقم السري للطالب غير صحيح!")
+        else:
+            st.error("كود الطالب غير مسجل بالنظام!")
+
+# ==========================================
+# ٥. قسم النتيجة للطلاب (محجوبة عن الطالب حتى تعتمد)
+# ==========================================
+elif menu == "قسم النتيجة للطلاب":
+    st.header("📊 الاستعلام عن النتيجة")
+    res_code = st.text_input("أدخل كودك لمعرفة النتيجة:")
+    res_pass = st.text_input("أدخل رقمك السري (2468):", type="password")
+    
+    if res_code and res_pass:
+        if res_code in st.session_state.students_db:
+            st_data = st.session_state.students_db[res_code]
+            if res_pass == st_data['password']:
+                if st_data['status'] == "not_started":
+                    st.info("أنت لم تؤدِ الاختبار بعد.")
+                elif st_data['status'] == "completed":
